@@ -32,9 +32,19 @@ class TemplateRepository:
         return list(result.scalars().all())
 
     async def create(
-        self, *, name: str, content: str, is_active: bool = True
+        self,
+        *,
+        name: str,
+        content: str,
+        kingshot_content: str,
+        is_active: bool = True,
     ) -> Template:
-        template = Template(name=name, content=content, is_active=is_active)
+        template = Template(
+            name=name,
+            content=content,
+            kingshot_content=kingshot_content,
+            is_active=is_active,
+        )
         self._session.add(template)
         await self._session.flush()
         return template
@@ -45,12 +55,15 @@ class TemplateRepository:
         *,
         name: str | None = None,
         content: str | None = None,
+        kingshot_content: str | None = None,
         is_active: bool | None = None,
     ) -> Template:
         if name is not None:
             template.name = name
         if content is not None:
             template.content = content
+        if kingshot_content is not None:
+            template.kingshot_content = kingshot_content
         if is_active is not None:
             template.is_active = is_active
         await self._session.flush()

@@ -4,7 +4,7 @@ Discord bot that helps Kingshot alliance officers manage event announcements and
 
 ## Status
 
-Phase 2 — Database and Templates: templates are stored in SQLite via async SQLAlchemy with Alembic migrations, and officers can manage them with `/template create`, `/template edit`, and `/template list`. Phase 1 foundation (`/hello`, settings, UTC logging, graceful shutdown) remains in place.
+Phase 2 — Database and Templates: templates are stored in SQLite via async SQLAlchemy with Alembic migrations, and officers can manage them with `/template create`, `/template edit`, and `/template list`. Each template defines both the normal Discord announcement and the shorter Kingshot copy message. Phase 1 foundation (`/hello`, settings, UTC logging, graceful shutdown) remains in place.
 
 See `docs/development_plan.md` for the roadmap and `project_description.md` for the full requirements.
 
@@ -48,11 +48,11 @@ See `docs/development_plan.md` for the roadmap and `project_description.md` for 
 Management commands are restricted to Discord user IDs listed in `OFFICER_USER_IDS` (owner-only for the prototype). Unauthorized users receive an ephemeral error.
 
 - `/hello` — basic connectivity check.
-- `/template create name content` — create an active announcement template.
-- `/template edit name [content] [new_name] [is_active]` — edit an existing template; changes affect future sends only.
-- `/template list` — list templates with active/inactive status and a content preview.
+- `/template create name content kingshot_content` — create an active announcement template with a normal Discord message and a Kingshot copy message.
+- `/template edit name [content] [kingshot_content] [new_name] [is_active]` — edit an existing template; changes affect future sends only.
+- `/template list` — list templates with active/inactive status, a content preview, and the Kingshot message preview/length.
 
-Supported template variables: `{event_name}`, `{event_date}`, `{event_time}`, `{time_until_event}`, `{assigned_officer}`. Unsupported variables are rejected at create/edit time with an error listing the supported names. Template content is capped at 2000 characters (Discord's message limit).
+Supported template variables: `{event_name}`, `{event_date}`, `{event_time}`, `{time_until_event}`, `{assigned_officer}`. Both `content` and `kingshot_content` support these variables; unsupported variables are rejected at create/edit time with an error listing the supported names. `content` is capped at 2000 characters (Discord's message limit). `kingshot_content` is capped at 300 characters (Kingshot alliance chat limit) and is intended to be sent as a separate, easily copyable message after the normal announcement.
 
 ## Architecture
 

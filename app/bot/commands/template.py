@@ -12,6 +12,7 @@ from discord.ext import commands
 from app.core.permissions import OFFICER_ONLY_MESSAGE, is_officer
 from app.database.models.template import Template
 from app.services.errors import TemplateError
+from app.services.template_service import MAX_KINGSHOT_CONTENT_LENGTH
 
 if TYPE_CHECKING:
     from app.bot.client import KingshotBot
@@ -19,15 +20,26 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _preview(text: str, limit: int = 80) -> str:
+    preview = " ".join(text.split())
+    if len(preview) > limit:
+        preview = preview[: limit - 1] + "…"
+    return preview
+
+
 def format_template_list(templates: list[Template]) -> str:
     """Render templates as a concise Discord-friendly list."""
     lines = ["**Announcement templates**"]
     for template in templates:
         status = "active" if template.is_active else "inactive"
-        preview = " ".join(template.content.split())
-        if len(preview) > 80:
-            preview = preview[:79] + "…"
-        lines.append(f"• **{template.name}** ({status}) — {preview}")
+        lines.append(
+            f"• **{template.name}** ({status}) — {_preview(template.content)}"
+        )
+        kingshot_content = template.kingshot_content or ""
+        lines.append(
+            f"  ↳ Kingshot ({len(kingshot_content)}/"
+            f"{MAX_KINGSHOT_CONTENT_LENGTH}): {_preview(kingshot_content)}"
+        )
     text = "\n".join(lines)
     if len(text) > 1900:
         text = text[:1899] + "…"
@@ -55,19 +67,21 @@ class TemplateCog(commands.Cog):
     )
     @app_commands.describe(
         name="Unique template name, e.g. 'Bear Hunt Reminder'.",
-        content="Template text; supports variables like {event_name}.",
+        content="Normal Discord message; supports variables like {event_name}.",
+        kingshot_content="Message to copy into Kingshot (max 300 chars).",
     )
     async def create(
         self,
         interaction: discord.Interaction,
         name: str,
         content: str,
+        kingshot_content: str,
     ) -> None:
         if not await self._check_officer(interaction):
             return
         try:
             template = await self.bot.template_service.create_template(
-                name=name, content=content
+                name=name, content=content, kingshot_content=kingshot_content
             )
         except TemplateError as exc:
             await interaction.response.send_message(f"❌ {exc}", ephemeral=True)
@@ -79,7 +93,8 @@ class TemplateCog(commands.Cog):
     @template_group.command(name="edit", description="Edit an existing template.")
     @app_commands.describe(
         name="Name of the template to edit.",
-        content="New template content (optional).",
+        content="New normal Discord message (optional).",
+        kingshot_content="New Kingshot copy message (optional, max 300 chars).",
         new_name="New template name (optional).",
         is_active="Whether the template is active (optional).",
     )
@@ -88,6 +103,7 @@ class TemplateCog(commands.Cog):
         interaction: discord.Interaction,
         name: str,
         content: str | None = None,
+        kingshot_content: str | None = None,
         new_name: str | None = None,
         is_active: bool | None = None,
     ) -> None:
@@ -97,6 +113,7 @@ class TemplateCog(commands.Cog):
             template = await self.bot.template_service.edit_template(
                 name=name,
                 content=content,
+                kingshot_content=kingshot_content,
                 new_name=new_name,
                 is_active=is_active,
             )

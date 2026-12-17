@@ -87,8 +87,9 @@ extend later — not a feature-complete product.
    editing a set of intervals needs a deliberate UI (e.g., string option with
    comma-separated choices, or buttons/select menus in a follow-up message).
    Decide in Phase 4 before writing `/schedule edit`.
-7. **Discord message limits.** Rendered announcements must be validated against
-   the 2000-character limit, not just variable names.
+7. **Message limits.** Rendered announcements must be validated against the
+   2000-character Discord limit, and the separate Kingshot copy message against
+   the 300-character Kingshot alliance chat limit — not just variable names.
 8. **No git repo yet.** The directory is not initialized as git. Phase 1 should
    include `git init`, `.gitignore`, and an initial commit.
 
@@ -225,12 +226,15 @@ created, edited, and listed through Discord commands.
 - `app/database/session.py` — async engine/sessionmaker from `DATABASE_URL`,
   session helper for services.
 - `app/database/base.py` — declarative `Base`, timestamp mixin.
-- `Template` model: `id`, `name` (unique), `content`, `is_active`,
-  `created_at`, `updated_at`.
-- Alembic init with async `env.py`; initial migration for `templates`.
+- `Template` model: `id`, `name` (unique), `content` (normal Discord message,
+  ≤2000 chars), `kingshot_content` (copy message for Kingshot alliance chat,
+  ≤300 chars), `is_active`, `created_at`, `updated_at`.
+- Alembic init with async `env.py`; initial migration for `templates` and a
+  follow-up migration adding `kingshot_content`.
 - `app/database/repositories/template_repository.py` — CRUD, list, get by name.
 - `app/services/template_service.py` — create/edit/list with validation:
-  name uniqueness and template variable validation.
+  name uniqueness, template variable validation, and length limits for both
+  `content` and `kingshot_content`.
 - `app/services/template_variables.py` — registry of supported variables
   (`event_name`, `event_date`, `event_time`, `time_until_event`,
   `assigned_officer`), regex detection, unknown-variable error reporting.
@@ -239,18 +243,21 @@ created, edited, and listed through Discord commands.
   management command starts with this check; role-ID support slots in later
   (Phase 6a) without changing callers.
 - Slash commands `/template create`, `/template edit`, `/template list`
-  (thin handlers delegating to the service).
+  (thin handlers delegating to the service), including `kingshot_content`.
 - Service tests against in-memory SQLite.
 
 **Tests**
 - CRUD round-trip and uniqueness violation.
 - Unknown variable rejection; multiple unknown variables reported.
 - Editing content that introduces an unknown variable is rejected.
+- `content` over 2000 chars and `kingshot_content` empty/over 300 chars rejected.
 - Command handler smoke tests where practical (mock interaction).
 
 **Acceptance**
 - Creating a template persists across restart.
 - Invalid template content returns a clear ephemeral error.
+- Each template stores both the normal Discord message and the Kingshot copy
+  message.
 
 
 ---
@@ -328,25 +335,29 @@ options, and can produce correctly rendered message content.
   event/template; store schedule options; validate the channel is sendable.
 - Rendering service (`app/services/renderer.py`):
   - substitute supported variables using the relevant occurrence, all times
-    rendered in UTC,
+    rendered in UTC, for both `content` and `kingshot_content`,
   - format `time_until_event` deterministically (define human-readable format),
   - reject unknown variables,
-  - enforce the 2000-character Discord limit.
+  - enforce the 2000-character Discord limit on `content` and the
+    300-character Kingshot alliance chat limit on `kingshot_content`
+    (checked on the rendered result).
 - Slash commands:
   - `/announcement create | edit | list | generate | status | delete`
   - `/schedule list | edit` (inspect/edit an announcement's options)
-- `/announcement generate`: ephemeral rendered preview for manual copy.
-  No channel message is sent for generation.
+- `/announcement generate`: ephemeral rendered preview of both the normal
+  message and the shorter Kingshot copy message for manual copy. No channel
+  message is sent for generation.
 
 **Tests**
 - Rendering with all variables, including empty/optional cases.
-- Unknown variable and over-length rejection.
+- Unknown variable and over-length rejection for both message bodies.
 - Adding/removing schedule options updates the set; duplicates rejected.
 - Rendered output correct at different `minutes_before` contexts.
 
 **Acceptance**
 - Create an announcement with 3 intervals via commands; `/schedule list`
-  shows them; `/announcement generate` produces the expected text.
+  shows them; `/announcement generate` produces the expected text for both the
+  normal message and the Kingshot copy.
 
 **Note:** `AnnouncementDelivery` records and actual sending are intentionally
 deferred to Phase 5; adding schedule options in Phase 4 only stores
@@ -410,7 +421,9 @@ slot, surviving restarts, rate limits, and transient errors.
 - Delivery runner (`app/services/delivery_runner.py`):
   - Atomic claim before rendering/sending (e.g.
     `UPDATE ... WHERE status='pending'` transition guard / single-writer lock).
-  - Render content at send time (D5), send to stored channel.
+  - Render both message bodies at send time (D5), send the normal Discord
+    message first, then the Kingshot copy message immediately after, to the
+    stored channel.
   - Success: `status='sent'`, `sent_at=now`.
   - Transient errors (rate limit, 5xx, timeout): retry up to 3 attempts with
     short backoff, then `failed` with `last_error`.

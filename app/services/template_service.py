@@ -18,6 +18,7 @@ from app.services.template_variables import validate_template_content
 
 MAX_TEMPLATE_NAME_LENGTH = 100
 MAX_TEMPLATE_CONTENT_LENGTH = 2000
+MAX_KINGSHOT_CONTENT_LENGTH = 300
 
 
 def normalize_template_name(name: str) -> str:
@@ -46,16 +47,34 @@ def normalize_template_content(content: str) -> str:
     return normalized
 
 
+def normalize_kingshot_content(content: str) -> str:
+    """Normalize and validate the short copy message for Kingshot."""
+    normalized = content.strip()
+    if not normalized:
+        raise InvalidTemplateContentError("Kingshot message cannot be empty.")
+    if len(normalized) > MAX_KINGSHOT_CONTENT_LENGTH:
+        raise InvalidTemplateContentError(
+            "Kingshot message must be at most "
+            f"{MAX_KINGSHOT_CONTENT_LENGTH} characters "
+            "(Kingshot alliance chat limit)."
+        )
+    validate_template_content(normalized)
+    return normalized
+
+
 class TemplateService:
     """Application workflows for creating, editing, and listing templates."""
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
-    async def create_template(self, *, name: str, content: str) -> Template:
+    async def create_template(
+        self, *, name: str, content: str, kingshot_content: str
+    ) -> Template:
         """Create a new active template after validating name and content."""
         normalized_name = normalize_template_name(name)
         normalized_content = normalize_template_content(content)
+        normalized_kingshot_content = normalize_kingshot_content(kingshot_content)
         async with self._session_factory() as session:
             repository = TemplateRepository(session)
             if await repository.get_by_name(normalized_name) is not None:
@@ -64,7 +83,9 @@ class TemplateService:
                 )
             try:
                 template = await repository.create(
-                    name=normalized_name, content=normalized_content
+                    name=normalized_name,
+                    content=normalized_content,
+                    kingshot_content=normalized_kingshot_content,
                 )
                 await session.commit()
             except IntegrityError as exc:
@@ -79,13 +100,20 @@ class TemplateService:
         *,
         name: str,
         content: str | None = None,
+        kingshot_content: str | None = None,
         new_name: str | None = None,
         is_active: bool | None = None,
     ) -> Template:
-        """Update a template's content, name, and/or active flag."""
-        if content is None and new_name is None and is_active is None:
+        """Update a template's content, Kingshot content, name, and/or active flag."""
+        if (
+            content is None
+            and kingshot_content is None
+            and new_name is None
+            and is_active is None
+        ):
             raise InvalidTemplateUpdateError(
-                "Provide at least one of content, new_name, or is_active to update."
+                "Provide at least one of content, kingshot_content, new_name, "
+                "or is_active to update."
             )
         lookup_name = normalize_template_name(name)
         normalized_new_name = (
@@ -93,6 +121,11 @@ class TemplateService:
         )
         normalized_content = (
             normalize_template_content(content) if content is not None else None
+        )
+        normalized_kingshot_content = (
+            normalize_kingshot_content(kingshot_content)
+            if kingshot_content is not None
+            else None
         )
         duplicate_name = normalized_new_name or lookup_name
         async with self._session_factory() as session:
@@ -110,6 +143,7 @@ class TemplateService:
                     template,
                     name=normalized_new_name,
                     content=normalized_content,
+                    kingshot_content=normalized_kingshot_content,
                     is_active=is_active,
                 )
                 await session.commit()

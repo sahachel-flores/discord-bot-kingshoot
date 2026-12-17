@@ -62,6 +62,7 @@ async def test_officer_can_create_edit_and_list_templates(bot, cog):
         create_interaction,
         name="Bear Hunt",
         content="Hello {event_name}",
+        kingshot_content="Short {event_name}",
     )
     assert create_interaction.response.messages == [
         ("✅ Template 'Bear Hunt' created.", True)
@@ -73,6 +74,7 @@ async def test_officer_can_create_edit_and_list_templates(bot, cog):
         edit_interaction,
         name="Bear Hunt",
         content="Updated {event_name}",
+        kingshot_content="Updated short {event_name}",
         is_active=False,
     )
     assert edit_interaction.response.messages == [
@@ -86,13 +88,15 @@ async def test_officer_can_create_edit_and_list_templates(bot, cog):
     assert "Bear Hunt" in content
     assert "(inactive)" in content
     assert "Updated {event_name}" in content
+    assert "Updated short {event_name}" in content
+    assert "Kingshot" in content
 
 
 async def test_non_officer_cannot_manage_templates(bot, cog):
     interaction = FakeInteraction(user_id=999)
 
     await TemplateCog.create.callback(
-        cog, interaction, name="Nope", content="Nope"
+        cog, interaction, name="Nope", content="Nope", kingshot_content="Nope"
     )
 
     assert interaction.response.messages == [(OFFICER_ONLY_MESSAGE, True)]
@@ -103,12 +107,33 @@ async def test_unknown_variable_error_is_reported_and_nothing_saved(bot, cog):
     interaction = FakeInteraction(user_id=111)
 
     await TemplateCog.create.callback(
-        cog, interaction, name="Bad", content="Hi {boss_name}"
+        cog,
+        interaction,
+        name="Bad",
+        content="Hi {boss_name}",
+        kingshot_content="Short",
     )
 
     content, ephemeral = interaction.response.messages[0]
     assert ephemeral is True
     assert "{boss_name}" in content
+    assert await bot.template_service.list_templates() == []
+
+
+async def test_kingshot_content_over_limit_is_reported_and_nothing_saved(bot, cog):
+    interaction = FakeInteraction(user_id=111)
+
+    await TemplateCog.create.callback(
+        cog,
+        interaction,
+        name="Too long",
+        content="Normal message",
+        kingshot_content="x" * 301,
+    )
+
+    content, ephemeral = interaction.response.messages[0]
+    assert ephemeral is True
+    assert "300" in content
     assert await bot.template_service.list_templates() == []
 
 
@@ -136,10 +161,15 @@ async def test_edit_missing_template_returns_ephemeral_error(cog):
 
 def test_format_template_list_truncates_long_content():
     template = Template(
-        name="Bear Hunt", content="x" * 200, is_active=True
+        name="Bear Hunt",
+        content="x" * 200,
+        kingshot_content="Copy {event_name}",
+        is_active=True,
     )
 
     text = format_template_list([template])
 
     assert "**Bear Hunt** (active)" in text
+    assert "Kingshot" in text
+    assert "Copy {event_name}" in text
     assert len(text) < 300

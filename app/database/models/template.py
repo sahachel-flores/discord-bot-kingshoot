@@ -18,6 +18,7 @@ class Template(TimestampMixin, Base):
         String(100), unique=True, index=True, nullable=False
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    kingshot_content: Mapped[str] = mapped_column(Text, nullable=False)
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=true(), nullable=False
     )
