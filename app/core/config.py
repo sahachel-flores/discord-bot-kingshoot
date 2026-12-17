@@ -1,9 +1,10 @@
 """Application configuration loaded from environment variables / `.env`."""
 
 from functools import lru_cache
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -26,11 +27,12 @@ class Settings(BaseSettings):
         default="sqlite+aiosqlite:///./kingshot.db",
         description="SQLAlchemy async database URL.",
     )
-    officer_user_ids: str = Field(
-        default="",
+    officer_user_ids: Annotated[list[int], NoDecode] = Field(
+        default_factory=list,
         description=(
-            "Comma-separated Discord user IDs allowed to manage the bot "
-            "(owner-only for the prototype)."
+            "Discord user IDs allowed to manage the bot, given as a "
+            "comma-separated list in the environment (owner-only for the "
+            "prototype)."
         ),
     )
     occurrence_horizon_days: int = Field(
@@ -41,16 +43,36 @@ class Settings(BaseSettings):
     )
     log_level: str = Field(default="INFO", description="Root logging level.")
 
+    @field_validator("officer_user_ids", mode="before")
+    @classmethod
+    def _parse_officer_user_ids(cls, value: object) -> object:
+        if value is None or value == "":
+            return []
+        if isinstance(value, str):
+            parsed: list[int] = []
+            for part in value.split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                if not part.isdigit() or int(part) <= 0:
+                    raise ValueError(
+                        "OFFICER_USER_IDS must be a comma-separated list of "
+                        "positive Discord user IDs"
+                    )
+                parsed.append(int(part))
+            return parsed
+        if isinstance(value, (list, tuple, set)):
+            return list(value)
+        return value
+
     @field_validator("officer_user_ids")
     @classmethod
-    def _validate_officer_user_ids(cls, value: str) -> str:
-        parts = [part.strip() for part in value.split(",") if part.strip()]
-        for part in parts:
-            if not part.isdigit():
-                raise ValueError(
-                    "OFFICER_USER_IDS must be a comma-separated list of Discord user IDs"
-                )
-        return ",".join(parts)
+    def _validate_officer_ids_positive(cls, value: list[int]) -> list[int]:
+        if any(user_id <= 0 for user_id in value):
+            raise ValueError(
+                "OFFICER_USER_IDS must contain positive Discord user IDs"
+            )
+        return value
 
     @field_validator("log_level")
     @classmethod
@@ -61,11 +83,9 @@ class Settings(BaseSettings):
         return normalized
 
     @property
-    def officer_ids(self) -> set[int]:
-        """Officer user IDs parsed into integers."""
-        if not self.officer_user_ids:
-            return set()
-        return {int(part) for part in self.officer_user_ids.split(",")}
+    def officer_ids(self) -> frozenset[int]:
+        """Officer user IDs as an immutable set for fast membership checks."""
+        return frozenset(self.officer_user_ids)
 
 
 @lru_cache

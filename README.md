@@ -13,8 +13,8 @@ See `docs/development_plan.md` for the roadmap and `project_description.md` for 
 1. Create and activate a virtual environment:
 
    ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
+   python3 -m venv .kingshotEnv
+   source .kingshotEnv/bin/activate
    ```
 
 2. Install dependencies:
@@ -36,3 +36,19 @@ See `docs/development_plan.md` for the roadmap and `project_description.md` for 
    ```bash
    pytest
    ```
+
+## Architecture
+
+- `app/main.py` — process entry point: loads settings, configures logging, starts the bot, and handles graceful shutdown (SIGINT/SIGTERM).
+- `app/bot/` — Discord-facing layer:
+  - `client.py` — `KingshotBot`: cog loading, slash-command syncing, and lifecycle logging.
+  - `extensions.py` — auto-discovers command cogs in `app/bot/commands/`.
+  - `commands/` — one module per command cog (e.g. `hello.py`); each defines a `commands.Cog` and an async `setup(bot)` function.
+- `app/core/` — cross-cutting infrastructure:
+  - `config.py` — typed `Settings` loaded from `.env` / environment variables.
+  - `logging.py` — UTC timestamp logging setup.
+- Planned layers (see `docs/development_plan.md`): `app/services/` for business logic, `app/database/` for models, repositories, and sessions, and `app/core/permissions.py` for officer checks. Command handlers stay thin and delegate to services so features are easy to add and unit-test.
+
+### Adding a command cog
+
+Create a module in `app/bot/commands/` (for example `template.py`) containing a `commands.Cog` and an async `setup(bot)` function. It is discovered and loaded automatically on startup; no edits to `main.py` or `client.py` are required.

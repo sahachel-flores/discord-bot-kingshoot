@@ -9,21 +9,28 @@ def test_minimal_settings_use_defaults():
     assert settings.discord_token == "token"
     assert settings.discord_guild_id == 1
     assert settings.database_url == "sqlite+aiosqlite:///./kingshot.db"
-    assert settings.officer_user_ids == ""
-    assert settings.officer_ids == set()
+    assert settings.officer_user_ids == []
+    assert settings.officer_ids == frozenset()
     assert settings.occurrence_horizon_days == 5
     assert settings.log_level == "INFO"
 
 
 def test_officer_ids_parsing(make_settings):
     settings = make_settings(officer_user_ids=" 111 , 222 ")
-    assert settings.officer_user_ids == "111,222"
-    assert settings.officer_ids == {111, 222}
+    assert settings.officer_user_ids == [111, 222]
+    assert settings.officer_ids == frozenset({111, 222})
 
 
 def test_officer_ids_rejects_non_numeric(make_settings):
     with pytest.raises(ValidationError):
         make_settings(officer_user_ids="123,abc")
+
+
+def test_officer_ids_rejects_non_positive(make_settings):
+    with pytest.raises(ValidationError):
+        make_settings(officer_user_ids="0")
+    with pytest.raises(ValidationError):
+        make_settings(officer_user_ids=[111, -1])
 
 
 def test_guild_id_rejects_non_numeric(make_settings):
@@ -56,6 +63,7 @@ def test_settings_loads_from_env_file(tmp_path):
     settings = Settings(_env_file=env_file)
     assert settings.discord_token == "env-token"
     assert settings.discord_guild_id == 42
-    assert settings.officer_ids == {7, 8}
+    assert settings.officer_user_ids == [7, 8]
+    assert settings.officer_ids == frozenset({7, 8})
     assert settings.occurrence_horizon_days == 4
     assert settings.log_level == "DEBUG"

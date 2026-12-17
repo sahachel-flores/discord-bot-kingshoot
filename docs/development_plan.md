@@ -192,9 +192,13 @@ properly, shuts down gracefully, and has a working test harness.
   no timezone setting is needed. Validate ID list types.
 - `.env.example` (no real secrets).
 - `app/core/logging.py` — standard logging setup, configurable level.
-- `app/main.py` — bot construction, `setup_hook` loading command cogs and
-  syncing commands to the dev guild, graceful shutdown on SIGINT/SIGTERM.
-- `app/bot/commands/` loader + `/hello` cog.
+- `app/main.py` — process entry point: loads settings, configures logging,
+  starts the bot, graceful shutdown on SIGINT/SIGTERM.
+- `app/bot/client.py` — `KingshotBot`: bot construction, `setup_hook` loading
+  command cogs and syncing commands to the dev guild.
+- `app/bot/extensions.py` — auto-discovery and loading of command cogs under
+  `app/bot/commands/`.
+- `app/bot/commands/` + `/hello` cog.
 - `tests/conftest.py`, `tests/test_config.py`; pytest config
   (`asyncio_mode = auto` with pytest-asyncio).
 - Minimal `README.md` run instructions.
@@ -501,6 +505,9 @@ AWS move.
    `os.environ` directly in our code.
 8. **No speculative abstractions:** create modules/entities only when the
    current phase needs them (as the project description instructs).
+9. **Cogs:** one module per command group under `app/bot/commands/`, each
+   exporting an async `setup(bot)` function; `app/bot/extensions.py`
+   discovers and loads them automatically.
 
 ---
 

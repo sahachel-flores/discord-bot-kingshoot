@@ -5,36 +5,13 @@ import logging
 import signal
 import sys
 
-import discord
-from discord.ext import commands
 from pydantic import ValidationError
 
+from app.bot.client import KingshotBot
 from app.core.config import Settings, get_settings
 from app.core.logging import setup_logging
 
 logger = logging.getLogger(__name__)
-
-
-class KingshotBot(commands.Bot):
-    """Discord bot for the Kingshot Alliance Assistant."""
-
-    def __init__(self, settings: Settings) -> None:
-        intents = discord.Intents.default()
-        super().__init__(command_prefix="!", intents=intents)
-        self.settings = settings
-
-    async def setup_hook(self) -> None:
-        await self.load_extension("app.bot.commands.hello")
-        guild = discord.Object(id=self.settings.discord_guild_id)
-        self.tree.copy_global_to(guild=guild)
-        synced = await self.tree.sync(guild=guild)
-        logger.info(
-            "Synced %d application command(s) to guild %s", len(synced), guild.id
-        )
-
-    async def on_ready(self) -> None:
-        user = self.user
-        logger.info("Logged in as %s (id=%s)", user, user.id if user else "unknown")
 
 
 async def run_bot(settings: Settings | None = None) -> None:
