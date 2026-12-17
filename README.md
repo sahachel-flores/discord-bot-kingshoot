@@ -8,6 +8,11 @@ Phase 2 — Database and Templates: templates are stored in SQLite via async SQL
 
 See `docs/development_plan.md` for the roadmap and `project_description.md` for the full requirements.
 
+## Policies
+
+- [Terms of Service](TERMS.md)
+- [Privacy Policy](PRIVACY.md)
+
 ## Setup
 
 1. Create and activate a virtual environment:
