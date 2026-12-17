@@ -9,7 +9,12 @@ def test_hello_extension_is_discovered():
 
 async def test_hello_command_is_registered():
     bot = KingshotBot(
-        Settings(_env_file=None, discord_token="test-token", discord_guild_id=1)
+        Settings(
+            _env_file=None,
+            discord_token="test-token",
+            discord_guild_id=1,
+            database_url="sqlite+aiosqlite:///:memory:",
+        )
     )
     try:
         await load_extensions(bot)

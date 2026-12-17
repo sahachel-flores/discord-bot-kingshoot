@@ -4,7 +4,7 @@ Discord bot that helps Kingshot alliance officers manage event announcements and
 
 ## Status
 
-Phase 1 — Foundation: bot connects to Discord, syncs the `/hello` command to the development guild, loads settings from `.env`, logs in UTC, and shuts down gracefully.
+Phase 2 — Database and Templates: templates are stored in SQLite via async SQLAlchemy with Alembic migrations, and officers can manage them with `/template create`, `/template edit`, and `/template list`. Phase 1 foundation (`/hello`, settings, UTC logging, graceful shutdown) remains in place.
 
 See `docs/development_plan.md` for the roadmap and `project_description.md` for the full requirements.
 
@@ -23,32 +23,73 @@ See `docs/development_plan.md` for the roadmap and `project_description.md` for 
    pip install -r requirements-dev.txt
    ```
 
-3. Copy `.env.example` to `.env` and fill in at least `DISCORD_TOKEN` and `DISCORD_GUILD_ID` (use a development Discord server).
+3. Copy `.env.example` to `.env` and fill in at least `DISCORD_TOKEN`, `DISCORD_GUILD_ID` (use a development Discord server), and `OFFICER_USER_IDS` (your Discord user ID for the prototype).
 
-4. Run the bot:
+4. Apply database migrations:
+
+   ```bash
+   alembic upgrade head
+   ```
+
+5. Run the bot:
 
    ```bash
    python -m app.main
    ```
 
-5. Run the tests:
+6. Run the tests:
 
    ```bash
    pytest
    ```
 
+## Commands
+
+Management commands are restricted to Discord user IDs listed in `OFFICER_USER_IDS` (owner-only for the prototype). Unauthorized users receive an ephemeral error.
+
+- `/hello` — basic connectivity check.
+- `/template create name content` — create an active announcement template.
+- `/template edit name [content] [new_name] [is_active]` — edit an existing template; changes affect future sends only.
+- `/template list` — list templates with active/inactive status and a content preview.
+
+Supported template variables: `{event_name}`, `{event_date}`, `{event_time}`, `{time_until_event}`, `{assigned_officer}`. Unsupported variables are rejected at create/edit time with an error listing the supported names. Template content is capped at 2000 characters (Discord's message limit).
+
 ## Architecture
 
 - `app/main.py` — process entry point: loads settings, configures logging, starts the bot, and handles graceful shutdown (SIGINT/SIGTERM).
 - `app/bot/` — Discord-facing layer:
-  - `client.py` — `KingshotBot`: cog loading, slash-command syncing, and lifecycle logging.
+  - `client.py` — `KingshotBot`: cog loading, slash-command syncing, database/service wiring, lifecycle logging, and database disposal on shutdown.
   - `extensions.py` — auto-discovers command cogs in `app/bot/commands/`.
-  - `commands/` — one module per command cog (e.g. `hello.py`); each defines a `commands.Cog` and an async `setup(bot)` function.
+  - `commands/` — one module per command cog (`hello.py`, `template.py`); each defines a `commands.Cog` and an async `setup(bot)` function.
 - `app/core/` — cross-cutting infrastructure:
   - `config.py` — typed `Settings` loaded from `.env` / environment variables.
   - `logging.py` — UTC timestamp logging setup.
-- Planned layers (see `docs/development_plan.md`): `app/services/` for business logic, `app/database/` for models, repositories, and sessions, and `app/core/permissions.py` for officer checks. Command handlers stay thin and delegate to services so features are easy to add and unit-test.
+  - `permissions.py` — `is_officer()` allowlist check shared by management commands.
+- `app/database/` — persistence layer:
+  - `base.py` — declarative `Base` with constraint naming and UTC timestamp mixin.
+  - `session.py` — `Database` owning the async engine and session factory; services open one short-lived session per operation.
+  - `models/` — ORM models (`Template`).
+  - `repositories/` — data access (`TemplateRepository`); repositories flush while services own commit/rollback.
+  - `migrations/` — Alembic async environment and versioned schema migrations.
+- `app/services/` — business logic:
+  - `template_service.py` — template create/edit/list workflows and validation.
+  - `template_variables.py` — supported variable registry and content validation.
+  - `errors.py` — domain errors raised by services and caught by command handlers.
+- `alembic.ini` — Alembic configuration; `env.py` reads `DATABASE_URL` from the environment or `.env`.
+
+Command handlers stay thin and delegate to services so features are easy to add and unit-test.
 
 ### Adding a command cog
 
-Create a module in `app/bot/commands/` (for example `template.py`) containing a `commands.Cog` and an async `setup(bot)` function. It is discovered and loaded automatically on startup; no edits to `main.py` or `client.py` are required.
+Create a module in `app/bot/commands/` (for example `event.py`) containing a `commands.Cog` and an async `setup(bot)` function. It is discovered and loaded automatically on startup; no edits to `main.py` or `client.py` are required.
+
+### Database migrations
+
+Run from the repo root. Alembic uses `DATABASE_URL` from the environment or `.env`, falling back to `sqlite+aiosqlite:///./kingshot.db`; it does not require Discord credentials.
+
+```bash
+alembic upgrade head
+alembic revision --autogenerate -m "describe change"
+```
+
+Review autogenerated revisions before applying them.

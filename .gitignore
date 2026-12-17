@@ -15,6 +15,9 @@ htmlcov/
 
 # Databases
 *.db
+*.db-journal
+*.db-shm
+*.db-wal
 *.sqlite3
 
 # Editors / OS
